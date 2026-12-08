@@ -1,0 +1,270 @@
+npm init -y
+npm install express joi
+
+
+
+
+const express = require("express");
+const Joi = require("joi");
+const { randomUUID } = require("crypto");
+
+const app = express();
+const PORT = 3000;
+
+app.use(express.json());
+
+// Temporary database
+let posts = [];
+
+// ===============================
+// JOI VALIDATION SCHEMAS
+// ===============================
+
+const postSchema = Joi.object({
+    title: Joi.string().min(3).required(),
+    content: Joi.string().min(5).required(),
+    author: Joi.string().required()
+});
+
+const updatePostSchema = Joi.object({
+    title: Joi.string().min(3),
+    content: Joi.string().min(5),
+    author: Joi.string()
+}).min(1);
+
+const commentSchema = Joi.object({
+    text: Joi.string().min(1).required(),
+    author: Joi.string().required()
+});
+
+// Validation Middleware
+function validate(schema) {
+    return (req, res, next) => {
+        const { error, value } = schema.validate(req.body);
+
+        if (error) {
+            return res.status(400).json({
+                message: "Validation Failed",
+                errors: error.details.map(err => err.message)
+            });
+        }
+
+        req.body = value;
+        next();
+    };
+}
+
+// ===============================
+// BLOG POST APIs
+// ===============================
+
+// CREATE POST
+app.post("/api/posts", validate(postSchema), (req, res) => {
+    const post = {
+        id: randomUUID(),
+        ...req.body,
+        comments: [],
+        createdAt: new Date()
+    };
+
+    posts.push(post);
+
+    res.status(201).json({
+        message: "Post created successfully",
+        post
+    });
+});
+
+// GET ALL POSTS
+app.get("/api/posts", (req, res) => {
+    res.status(200).json(posts);
+});
+
+// GET SINGLE POST
+app.get("/api/posts/:postId", (req, res) => {
+    const post = posts.find(p => p.id === req.params.postId);
+
+    if (!post) {
+        return res.status(404).json({
+            message: "Post not found"
+        });
+    }
+
+    res.status(200).json(post);
+});
+
+// UPDATE POST
+app.put("/api/posts/:postId", validate(updatePostSchema), (req, res) => {
+    const post = posts.find(p => p.id === req.params.postId);
+
+    if (!post) {
+        return res.status(404).json({
+            message: "Post not found"
+        });
+    }
+
+    Object.assign(post, req.body);
+
+    res.status(200).json({
+        message: "Post updated successfully",
+        post
+    });
+});
+
+// DELETE POST
+app.delete("/api/posts/:postId", (req, res) => {
+    const index = posts.findIndex(p => p.id === req.params.postId);
+
+    if (index === -1) {
+        return res.status(404).json({
+            message: "Post not found"
+        });
+    }
+
+    posts.splice(index, 1);
+
+    res.status(204).send();
+});
+
+// ===============================
+// NESTED COMMENT APIs
+// ===============================
+
+// ADD COMMENT
+app.post(
+    "/api/posts/:postId/comments",
+    validate(commentSchema),
+    (req, res) => {
+
+        const post = posts.find(p => p.id === req.params.postId);
+
+        if (!post) {
+            return res.status(404).json({
+                message: "Post not found"
+            });
+        }
+
+        const comment = {
+            id: randomUUID(),
+            ...req.body,
+            createdAt: new Date()
+        };
+
+        post.comments.push(comment);
+
+        res.status(201).json({
+            message: "Comment added successfully",
+            comment
+        });
+    }
+);
+
+// GET ALL COMMENTS
+app.get("/api/posts/:postId/comments", (req, res) => {
+    const post = posts.find(p => p.id === req.params.postId);
+
+    if (!post) {
+        return res.status(404).json({
+            message: "Post not found"
+        });
+    }
+
+    res.status(200).json(post.comments);
+});
+
+// UPDATE COMMENT
+app.put(
+    "/api/posts/:postId/comments/:commentId",
+    validate(commentSchema),
+    (req, res) => {
+
+        const post = posts.find(p => p.id === req.params.postId);
+
+        if (!post) {
+            return res.status(404).json({
+                message: "Post not found"
+            });
+        }
+
+        const comment = post.comments.find(
+            c => c.id === req.params.commentId
+        );
+
+        if (!comment) {
+            return res.status(404).json({
+                message: "Comment not found"
+            });
+        }
+
+        Object.assign(comment, req.body);
+
+        res.status(200).json({
+            message: "Comment updated successfully",
+            comment
+        });
+    }
+);
+
+// DELETE COMMENT
+app.delete(
+    "/api/posts/:postId/comments/:commentId",
+    (req, res) => {
+
+        const post = posts.find(p => p.id === req.params.postId);
+
+        if (!post) {
+            return res.status(404).json({
+                message: "Post not found"
+            });
+        }
+
+        const index = post.comments.findIndex(
+            c => c.id === req.params.commentId
+        );
+
+        if (index === -1) {
+            return res.status(404).json({
+                message: "Comment not found"
+            });
+        }
+
+        post.comments.splice(index, 1);
+
+        res.status(204).send();
+    }
+);
+
+// ===============================
+// INVALID ROUTE HANDLER
+// ===============================
+
+app.use((req, res) => {
+    res.status(404).json({
+        message: "API route not found"
+    });
+});
+
+// ===============================
+// SERVER START
+// ===============================
+
+app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}`);
+});
+
+
+
+
+
+
+
+node server.js
+
+
+
+
+
+
+
+
+
